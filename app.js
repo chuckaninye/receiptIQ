@@ -2,9 +2,13 @@ require('dotenv').config();
 const express = require('express');
 const multer = require('multer');
 const path = require('path');
+const { GoogleGenAI } = require('@google/genai');
+const { readFileSync } = require('fs');
 
 const app = express();
 const port = process.env.PORT || 3000;
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
+const client = new GoogleGenAI({});
 
 const storage = multer.diskStorage({
 	destination: function (req, file, cb) {
@@ -45,7 +49,7 @@ const upload = multer({
 	limits: { fileSize: 5 * 1024 * 1024 }, // Limit files to 5MB
 });
 
-app.post('/upload', upload.array('receipt', 5), (req, res) => {
+app.post('/upload', upload.array('receipt', 5), async (req, res) => {
 	if (!req.files) {
 		return res.status(400).json({ error: 'No file uploaded' });
 	}
@@ -54,6 +58,25 @@ app.post('/upload', upload.array('receipt', 5), (req, res) => {
 		message: 'File(s) uploaded and validated successfully',
 		files: req.files,
 	});
+
+	for (let file of req.files) {
+		const base64ImageFile = readFileSync(file.path, {
+			encoding: 'base64'
+		})
+		
+		const interaction = await client.interactions.create({
+			model: 'gemini-3.5-flash',
+			input: [
+				{type: 'text', text: 'Caption this image.'},
+				{
+					type: "image",
+					data: base64ImageFile,
+					mime_type: file.mimetype
+				}
+			]
+		})
+		console.log(interaction.output_text)
+	}
 });
 
 app.listen(port, () => {
